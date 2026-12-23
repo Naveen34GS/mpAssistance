@@ -123,15 +123,13 @@ export default function PWS() {
 
     setForgotPinLoading(true);
     try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: user.email,
-        options: { shouldCreateUser: false },
+      const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
+        redirectTo: `${window.location.origin}/login?mode=reset`,
       });
       if (error) throw error;
       setForgotPinMode(true);
       setForgotPinStep('code');
       setOtp('');
-      setIsPinModalOpen(false);
       toast.success(`Verification code sent to ${user.email}`);
       setIsPinModalOpen(true);
     } catch (error: any) {
@@ -150,7 +148,7 @@ export default function PWS() {
       const { error } = await supabase.auth.verifyOtp({
         email: user.email,
         token: otp,
-        type: 'email',
+        type: 'recovery',
       });
       if (error) throw error;
       setForgotPinStep('reset');
@@ -525,6 +523,16 @@ export default function PWS() {
                       className="mt-4 text-sm font-medium text-orange-600 hover:text-orange-500 disabled:opacity-50"
                     >
                       {forgotPinLoading ? 'Sending...' : 'Forgot PIN?'}
+                    </button>
+                  )}
+                  {forgotPinMode && forgotPinStep === 'code' && (
+                    <button
+                      type="button"
+                      onClick={sendPinRecoveryCode}
+                      disabled={forgotPinLoading}
+                      className="mt-4 block mx-auto text-sm font-medium text-orange-600 hover:text-orange-500 disabled:opacity-50"
+                    >
+                      {forgotPinLoading ? 'Sending...' : 'Resend code'}
                     </button>
                   )}
                 </div>

@@ -39,9 +39,8 @@ export default function Login() {
     try {
       if (view === 'forgotPassword') {
         if (!recoveryCodeSent) {
-          const { error } = await supabase.auth.signInWithOtp({
-            email,
-            options: { shouldCreateUser: false },
+          const { error } = await supabase.auth.resetPasswordForEmail(email, {
+            redirectTo: `${window.location.origin}/login?mode=reset`,
           });
           if (error) throw error;
           setRecoveryCodeSent(true);
@@ -50,7 +49,7 @@ export default function Login() {
           const { error } = await supabase.auth.verifyOtp({
             email,
             token: recoveryCode,
-            type: 'email',
+            type: 'recovery',
           });
           if (error) throw error;
           setRecoveryCode('');
@@ -164,6 +163,22 @@ export default function Login() {
                   className="auth-input mt-1 block w-full px-3 py-2.5 text-center tracking-[0.4em] text-xl border border-gray-300 dark:border-gray-700 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 bg-white dark:bg-gray-800 dark:text-white"
                   placeholder="------"
                 />
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={async () => {
+                    setLoading(true);
+                    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+                      redirectTo: `${window.location.origin}/login?mode=reset`,
+                    });
+                    setLoading(false);
+                    if (error) toast.error(error.message);
+                    else toast.success('A new verification code was sent');
+                  }}
+                  className="mt-3 text-sm font-medium text-orange-600 hover:text-orange-500 disabled:opacity-50"
+                >
+                  Resend code
+                </button>
               </div>
             )}
 
