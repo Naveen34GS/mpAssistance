@@ -44,6 +44,7 @@ export default function PWS() {
   const [otp, setOtp] = useState('');
   const [resetPin, setResetPin] = useState('');
   const [forgotPinLoading, setForgotPinLoading] = useState(false);
+  const [forgotPinCooldown, setForgotPinCooldown] = useState(0);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isListening, setIsListening] = useState(false);
@@ -51,6 +52,14 @@ export default function PWS() {
   useEffect(() => {
     checkPinStatus();
   }, []);
+
+  useEffect(() => {
+    if (forgotPinCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setForgotPinCooldown((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [forgotPinCooldown > 0]);
 
   const checkPinStatus = async () => {
     try {
@@ -130,10 +139,13 @@ export default function PWS() {
       setForgotPinMode(true);
       setForgotPinStep('code');
       setOtp('');
+      setForgotPinCooldown(60);
       toast.success(`Verification code sent to ${user.email}`);
       setIsPinModalOpen(true);
     } catch (error: any) {
-      toast.error(error.message || 'Failed to send verification code');
+      toast.error(error.status === 429
+        ? 'Email rate limit reached. Please wait a few minutes before trying again.'
+        : error.message || 'Failed to send verification code');
     } finally {
       setForgotPinLoading(false);
     }
@@ -519,20 +531,28 @@ export default function PWS() {
                     <button
                       type="button"
                       onClick={sendPinRecoveryCode}
-                      disabled={forgotPinLoading}
+                      disabled={forgotPinLoading || forgotPinCooldown > 0}
                       className="mt-4 text-sm font-medium text-orange-600 hover:text-orange-500 disabled:opacity-50"
                     >
-                      {forgotPinLoading ? 'Sending...' : 'Forgot PIN?'}
+                      {forgotPinLoading
+                        ? 'Sending...'
+                        : forgotPinCooldown > 0
+                          ? `Resend code in ${forgotPinCooldown}s`
+                          : 'Forgot PIN?'}
                     </button>
                   )}
                   {forgotPinMode && forgotPinStep === 'code' && (
                     <button
                       type="button"
                       onClick={sendPinRecoveryCode}
-                      disabled={forgotPinLoading}
+                      disabled={forgotPinLoading || forgotPinCooldown > 0}
                       className="mt-4 block mx-auto text-sm font-medium text-orange-600 hover:text-orange-500 disabled:opacity-50"
                     >
-                      {forgotPinLoading ? 'Sending...' : 'Resend code'}
+                      {forgotPinLoading
+                        ? 'Sending...'
+                        : forgotPinCooldown > 0
+                          ? `Resend code in ${forgotPinCooldown}s`
+                          : 'Resend code'}
                     </button>
                   )}
                 </div>

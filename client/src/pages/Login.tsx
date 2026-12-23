@@ -13,6 +13,7 @@ export default function Login() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [recoveryCodeSent, setRecoveryCodeSent] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoveryCooldown, setRecoveryCooldown] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -32,6 +33,14 @@ export default function Login() {
     return () => subscription.unsubscribe();
   }, []);
 
+  useEffect(() => {
+    if (recoveryCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setRecoveryCooldown((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [recoveryCooldown > 0]);
+
   const handleAuth = async (event: React.FormEvent) => {
     event.preventDefault();
     setLoading(true);
@@ -44,6 +53,7 @@ export default function Login() {
           });
           if (error) throw error;
           setRecoveryCodeSent(true);
+          setRecoveryCooldown(60);
           toast.success('Password reset code sent. Check your email.');
         } else {
           const { error } = await supabase.auth.verifyOtp({
@@ -92,7 +102,9 @@ export default function Login() {
         toast.success('Account created! Please check your email.');
       }
     } catch (error: any) {
-      toast.error(error.message || 'Something went wrong');
+      toast.error(error.status === 429
+        ? 'Email rate limit reached. Please wait a few minutes before trying again.'
+        : error.message || 'Something went wrong');
     } finally {
       setLoading(false);
     }
@@ -165,19 +177,25 @@ export default function Login() {
                 />
                 <button
                   type="button"
-                  disabled={loading}
+                  disabled={loading || recoveryCooldown > 0}
                   onClick={async () => {
                     setLoading(true);
                     const { error } = await supabase.auth.resetPasswordForEmail(email, {
                       redirectTo: `${window.location.origin}/login?mode=reset`,
                     });
                     setLoading(false);
-                    if (error) toast.error(error.message);
-                    else toast.success('A new verification code was sent');
+                    if (error) {
+                      toast.error(error.status === 429
+                        ? 'Email rate limit reached. Please wait a few minutes before trying again.'
+                        : error.message);
+                    } else {
+                      setRecoveryCooldown(60);
+                      toast.success('A new verification code was sent');
+                    }
                   }}
                   className="mt-3 text-sm font-medium text-orange-600 hover:text-orange-500 disabled:opacity-50"
                 >
-                  Resend code
+                  {recoveryCooldown > 0 ? `Resend code in ${recoveryCooldown}s` : 'Resend code'}
                 </button>
               </div>
             )}
