@@ -4,7 +4,7 @@ import api from '../lib/api';
 import toast from 'react-hot-toast';
 import { Plus, Trash2, Edit2, X, ShieldAlert, Key, Copy, Eye, Lock, ExternalLink, ShieldCheck, Loader2, Search, Mic, MicOff } from 'lucide-react';
 import ConfirmModal from '../components/ConfirmModal';
-import { supabase } from '../lib/supabase';
+import { getAuthErrorMessage, supabase } from '../lib/supabase';
 import { useAuth } from '../store/useAuth';
 
 interface Credential {
@@ -143,9 +143,7 @@ export default function PWS() {
       toast.success(`Verification code sent to ${user.email}`);
       setIsPinModalOpen(true);
     } catch (error: any) {
-      toast.error(error.status === 429
-        ? 'Email rate limit reached. Please wait a few minutes before trying again.'
-        : error.message || 'Failed to send verification code');
+      toast.error(getAuthErrorMessage(error, 'Failed to send verification code'));
     } finally {
       setForgotPinLoading(false);
     }

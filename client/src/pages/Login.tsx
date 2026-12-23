@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
+import { getAuthErrorMessage, supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Mail } from 'lucide-react';
 
@@ -44,9 +44,7 @@ export default function Login() {
       if (error) throw error;
       toast.success('Password reset email sent. Check your inbox.');
     } catch (error: any) {
-      toast.error(error.status === 429
-        ? 'Email rate limit reached. Please wait a few minutes before trying again.'
-        : error.message || 'Failed to send password reset email');
+      toast.error(getAuthErrorMessage(error, 'Failed to send password reset email'));
     } finally {
       setLoading(false);
     }
@@ -91,9 +89,7 @@ export default function Login() {
         toast.success('Account created! Please check your email.');
       }
     } catch (error: any) {
-      toast.error(error.status === 429
-        ? 'Email rate limit reached. Please wait a few minutes before trying again.'
-        : error.message || 'Something went wrong');
+      toast.error(getAuthErrorMessage(error, 'Something went wrong'));
     } finally {
       setLoading(false);
     }
