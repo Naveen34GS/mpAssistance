@@ -23,8 +23,8 @@ const PWSSchema = z.object({
 router.post('/setup-pin', async (req: AuthRequest, res) => {
   try {
     const { pin } = req.body;
-    if (!pin || pin.length < 4) {
-      res.status(400).json({ error: 'Valid PIN is required (min 4 characters)' });
+    if (typeof pin !== 'string' || !/^\d{4,6}$/.test(pin)) {
+      res.status(400).json({ error: 'PIN must contain 4 to 6 digits' });
       return;
     }
 
@@ -47,6 +47,27 @@ router.post('/setup-pin', async (req: AuthRequest, res) => {
 
     if (error) throw error;
     res.json({ message: 'PIN setup successfully' });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Reset PIN after the account owner verifies their email OTP
+router.post('/reset-pin', async (req: AuthRequest, res) => {
+  try {
+    const { pin } = req.body;
+    if (typeof pin !== 'string' || !/^\d{4,6}$/.test(pin)) {
+      res.status(400).json({ error: 'PIN must contain 4 to 6 digits' });
+      return;
+    }
+
+    const hashedPin = await bcrypt.hash(pin, 10);
+    const { error } = await supabaseAdmin
+      .from('users_profile')
+      .upsert({ id: req.user.id, hashed_pin: hashedPin });
+
+    if (error) throw error;
+    res.json({ message: 'PIN reset successfully' });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

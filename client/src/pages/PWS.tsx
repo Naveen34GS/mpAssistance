@@ -4,6 +4,8 @@ import api from '../lib/api';
 import toast from 'react-hot-toast';
 import { Plus, Trash2, Edit2, X, ShieldAlert, Key, Copy, Eye, Lock, ExternalLink, ShieldCheck, Loader2, Search, Mic, MicOff } from 'lucide-react';
 import ConfirmModal from '../components/ConfirmModal';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../store/useAuth';
 
 interface Credential {
   id: string;
@@ -16,6 +18,7 @@ interface Credential {
 }
 
 export default function PWS() {
+  const { user } = useAuth();
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
@@ -36,6 +39,11 @@ export default function PWS() {
   
   const [hasPinSession, setHasPinSession] = useState(false);
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, string>>({});
+  const [forgotPinMode, setForgotPinMode] = useState(false);
+  const [forgotPinStep, setForgotPinStep] = useState<'code' | 'reset'>('code');
+  const [otp, setOtp] = useState('');
+  const [resetPin, setResetPin] = useState('');
+  const [forgotPinLoading, setForgotPinLoading] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isListening, setIsListening] = useState(false);
@@ -104,6 +112,71 @@ export default function PWS() {
       } else {
          toast.error(error.response?.data?.error || 'Invalid PIN');
       }
+    }
+  };
+
+  const sendPinRecoveryCode = async () => {
+    if (!user?.email) {
+      toast.error('No account email is available');
+      return;
+    }
+
+    setForgotPinLoading(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: user.email,
+        options: { shouldCreateUser: false },
+      });
+      if (error) throw error;
+      setForgotPinMode(true);
+      setForgotPinStep('code');
+      setOtp('');
+      setIsPinModalOpen(false);
+      toast.success(`Verification code sent to ${user.email}`);
+      setIsPinModalOpen(true);
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to send verification code');
+    } finally {
+      setForgotPinLoading(false);
+    }
+  };
+
+  const verifyPinRecoveryCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.email) return;
+
+    setForgotPinLoading(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: user.email,
+        token: otp,
+        type: 'email',
+      });
+      if (error) throw error;
+      setForgotPinStep('reset');
+      setOtp('');
+      toast.success('Email verified');
+    } catch (error: any) {
+      toast.error(error.message || 'Invalid verification code');
+    } finally {
+      setForgotPinLoading(false);
+    }
+  };
+
+  const handleResetPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotPinLoading(true);
+    try {
+      await api.post('/pws/reset-pin', { pin: resetPin });
+      toast.success('PIN reset successfully');
+      setResetPin('');
+      setForgotPinMode(false);
+      setForgotPinStep('code');
+      setIsPinModalOpen(false);
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Failed to reset PIN');
+    } finally {
+      setForgotPinLoading(false);
     }
   };
 
@@ -247,7 +320,7 @@ export default function PWS() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="page-enter space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
@@ -385,36 +458,81 @@ export default function PWS() {
           <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
             <div className="fixed inset-0 bg-gray-500/75 dark:bg-gray-900/80 transition-opacity" onClick={() => setIsPinModalOpen(false)}></div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div className="relative z-10 inline-block align-bottom bg-white dark:bg-gray-800 rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-sm sm:w-full border border-gray-100 dark:border-gray-700">
-              <form onSubmit={handleVerifyPin}>
+            <div className="modal-enter relative z-10 inline-block align-bottom bg-white dark:bg-gray-800 rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-sm sm:w-full border border-gray-100 dark:border-gray-700">
+              <form onSubmit={forgotPinMode ? (forgotPinStep === 'code' ? verifyPinRecoveryCode : handleResetPin) : handleVerifyPin}>
                 <div className="px-4 pt-5 pb-4 sm:p-6 sm:pb-4 text-center">
                   <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-orange-100 dark:bg-orange-900 mb-4">
                     <Lock className="h-6 w-6 text-orange-600 dark:text-orange-300" />
                   </div>
                   <h3 className="text-lg leading-6 font-bold text-gray-900 dark:text-white" id="modal-title">
-                    Enter Secret PIN
+                    {forgotPinMode ? (forgotPinStep === 'code' ? 'Verify your email' : 'Create a new PIN') : 'Enter Secret PIN'}
                   </h3>
                   <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
-                    Please enter your PIN to access sensitive credentials.
+                    {forgotPinMode
+                      ? forgotPinStep === 'code'
+                        ? `Enter the code sent to ${user?.email || 'your email'}`
+                        : 'Your email is verified. Choose a 4 to 6 digit PIN.'
+                      : 'Please enter your PIN to access sensitive credentials.'}
                   </p>
                   <div className="mt-4">
-                    <input
-                      type="password"
-                      required
-                      autoFocus
-                      maxLength={6}
-                      value={pin}
-                      onChange={e => setPin(e.target.value)}
-                      className="text-center tracking-widest text-2xl mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-xl shadow-sm py-2 px-3 focus:outline-none focus:ring-orange-500 focus:border-orange-500 bg-white dark:bg-gray-700 dark:text-white"
-                      placeholder="••••"
-                    />
+                    {forgotPinMode ? (
+                      forgotPinStep === 'code' ? (
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          required
+                          autoFocus
+                          maxLength={8}
+                          value={otp}
+                          onChange={event => setOtp(event.target.value.replace(/\D/g, ''))}
+                          className="text-center tracking-[0.4em] text-2xl mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-xl shadow-sm py-2 px-3 focus:outline-none focus:ring-orange-500 focus:border-orange-500 bg-white dark:bg-gray-700 dark:text-white"
+                          placeholder="------"
+                        />
+                      ) : (
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          required
+                          autoFocus
+                          minLength={4}
+                          maxLength={6}
+                          value={resetPin}
+                          onChange={event => setResetPin(event.target.value.replace(/\D/g, ''))}
+                          className="text-center tracking-widest text-2xl mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-xl shadow-sm py-2 px-3 focus:outline-none focus:ring-orange-500 focus:border-orange-500 bg-white dark:bg-gray-700 dark:text-white"
+                          placeholder="••••"
+                        />
+                      )
+                    ) : (
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        required
+                        autoFocus
+                        minLength={4}
+                        maxLength={6}
+                        value={pin}
+                        onChange={event => setPin(event.target.value.replace(/\D/g, ''))}
+                        className="text-center tracking-widest text-2xl mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-xl shadow-sm py-2 px-3 focus:outline-none focus:ring-orange-500 focus:border-orange-500 bg-white dark:bg-gray-700 dark:text-white"
+                        placeholder="••••"
+                      />
+                    )}
                   </div>
+                  {!forgotPinMode && (
+                    <button
+                      type="button"
+                      onClick={sendPinRecoveryCode}
+                      disabled={forgotPinLoading}
+                      className="mt-4 text-sm font-medium text-orange-600 hover:text-orange-500 disabled:opacity-50"
+                    >
+                      {forgotPinLoading ? 'Sending...' : 'Forgot PIN?'}
+                    </button>
+                  )}
                 </div>
                 <div className="bg-gray-50 dark:bg-gray-700/50 px-4 py-3 sm:px-6 flex justify-end gap-3 border-t border-gray-100 dark:border-gray-700">
-                  <button type="submit" disabled={isSaving} className="inline-flex justify-center rounded-xl border border-transparent shadow-sm px-6 py-2 bg-orange-600 text-sm font-medium text-white hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 disabled:opacity-50 flex items-center justify-center gap-2">
-                    Verify
+                  <button type="submit" disabled={forgotPinLoading} className="inline-flex justify-center rounded-xl border border-transparent shadow-sm px-6 py-2 bg-orange-600 text-sm font-medium text-white hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 disabled:opacity-50 flex items-center justify-center gap-2">
+                    {forgotPinLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : (forgotPinMode ? (forgotPinStep === 'code' ? 'Verify code' : 'Reset PIN') : 'Verify')}
                   </button>
-                  <button type="button" onClick={() => { setIsPinModalOpen(false); if (!hasPinSession) navigate('/'); }} className="inline-flex justify-center rounded-xl border border-gray-300 dark:border-gray-600 shadow-sm px-6 py-2 bg-white dark:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500">
+                  <button type="button" onClick={() => { setForgotPinMode(false); setForgotPinStep('code'); setOtp(''); setResetPin(''); setIsPinModalOpen(false); if (!hasPinSession) navigate('/'); }} className="inline-flex justify-center rounded-xl border border-gray-300 dark:border-gray-600 shadow-sm px-6 py-2 bg-white dark:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500">
                     Cancel
                   </button>
                 </div>
@@ -430,7 +548,7 @@ export default function PWS() {
           <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
             <div className="fixed inset-0 bg-gray-500/75 dark:bg-gray-900/80 transition-opacity" onClick={() => setIsSetupPinModalOpen(false)}></div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div className="relative z-10 inline-block align-bottom bg-white dark:bg-gray-800 rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-sm sm:w-full border border-gray-100 dark:border-gray-700">
+            <div className="modal-enter relative z-10 inline-block align-bottom bg-white dark:bg-gray-800 rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-sm sm:w-full border border-gray-100 dark:border-gray-700">
               <form onSubmit={handleSetupPin}>
                 <div className="px-4 pt-5 pb-4 sm:p-6 sm:pb-4 text-center">
                   <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-green-100 dark:bg-green-900 mb-4">
@@ -445,12 +563,13 @@ export default function PWS() {
                   <div className="mt-4">
                     <input
                       type="password"
+                      inputMode="numeric"
                       required
                       autoFocus
                       minLength={4}
                       maxLength={6}
                       value={setupPin}
-                      onChange={e => setSetupPin(e.target.value)}
+                      onChange={e => setSetupPin(e.target.value.replace(/\D/g, ''))}
                       className="text-center tracking-widest text-2xl mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-xl shadow-sm py-2 px-3 focus:outline-none focus:ring-orange-500 focus:border-orange-500 bg-white dark:bg-gray-700 dark:text-white"
                       placeholder="••••"
                     />

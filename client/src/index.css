@@ -5,3 +5,57 @@
     @apply bg-gray-50 text-gray-900 font-sans antialiased;
   }
 }
+
+@keyframes auth-enter {
+  from { opacity: 0; transform: translateY(18px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes auth-logo {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-6px) rotate(-2deg); }
+}
+
+@keyframes auth-orb {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(24px, -18px, 0) scale(1.08); }
+}
+
+@keyframes modal-enter {
+  from { opacity: 0; transform: translateY(12px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.auth-enter { animation: auth-enter .55s cubic-bezier(.22, 1, .36, 1) both; }
+.auth-enter-delay { animation-delay: .10s; }
+.auth-logo { animation: auth-logo 4s ease-in-out infinite; }
+.auth-page { isolation: isolate; }
+.auth-orb {
+  position: absolute;
+  z-index: -1;
+  width: 18rem;
+  height: 18rem;
+  border-radius: 9999px;
+  filter: blur(8px);
+  opacity: .14;
+  animation: auth-orb 8s ease-in-out infinite;
+}
+.auth-orb-one { background: #f97316; top: -7rem; right: -5rem; }
+.auth-orb-two { background: #6366f1; bottom: -8rem; left: -6rem; animation-delay: -4s; }
+.auth-input { transition: border-color .2s, box-shadow .2s, transform .2s; }
+.auth-input:focus { transform: translateY(-1px); }
+.auth-primary { transition: transform .2s, box-shadow .2s, background-color .2s; }
+.auth-primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 28px rgba(249, 115, 22, .22); }
+.auth-primary:active:not(:disabled) { transform: translateY(0) scale(.98); }
+.modal-enter { animation: modal-enter .25s cubic-bezier(.22, 1, .36, 1) both; }
+.page-enter { animation: page-enter .35s cubic-bezier(.22, 1, .36, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-enter, .auth-logo, .auth-orb, .modal-enter, .page-enter { animation: none !important; }
+  .auth-input, .auth-primary { transition: none !important; }
+}
